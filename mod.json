@@ -7,9 +7,9 @@
 		"ios": "2.2091"
 	},
 	"version": "v1.0.0",
-	"id": "yourname.pause-gamemode-switcher",
+	"id": "Mangoburger.pause-gamemode-switcher",
 	"name": "Pause Gamemode Switcher",
-	"developer": "YourName",
+	"developer": "Mangoburger",
 	"description": "Adds a pause menu button that opens a menu for swapping your gamemode, speed and gravity.",
 	"settings": {
 		"practice-only": {
