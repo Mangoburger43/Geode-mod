@@ -6,12 +6,18 @@
 		"mac": "2.2091",
 		"ios": "2.2091"
 	},
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"id": "mangoburger.pause-gamemode-switcher",
 	"name": "Pause Gamemode Switcher",
-	"developer": "mangoburger",
-	"description": "Adds a pause menu button that opens a menu for swapping your gamemode, speed and gravity.",
+	"developer": "Mangoburger",
+	"description": "Swap your gamemode, speed and gravity from a floating button or the pause menu.",
 	"settings": {
+		"show-in-gameplay": {
+			"type": "bool",
+			"name": "Show Button During Gameplay",
+			"description": "Shows a floating, semi-transparent Modes button while you play. The button is always available in the pause menu. Takes effect the next time you enter a level.",
+			"default": true
+		},
 		"practice-only": {
 			"type": "bool",
 			"name": "Practice Mode Only",
