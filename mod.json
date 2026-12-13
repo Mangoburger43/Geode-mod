@@ -1,0 +1,22 @@
+{
+	"geode": "6.0.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"version": "v1.0.0",
+	"id": "yourname.pause-gamemode-switcher",
+	"name": "Pause Gamemode Switcher",
+	"developer": "YourName",
+	"description": "Adds a pause menu button that opens a menu for swapping your gamemode, speed and gravity.",
+	"settings": {
+		"practice-only": {
+			"type": "bool",
+			"name": "Practice Mode Only",
+			"description": "Only allow gamemode, speed and gravity changes while practice mode is on.",
+			"default": false
+		}
+	}
+}
