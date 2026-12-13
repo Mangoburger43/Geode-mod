@@ -1,5 +1,7 @@
+cat > /mnt/user-data/outputs/pause-gamemode-switcher/src/main.cpp << 'EOF'
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/UILayer.hpp>
 #include <cmath>
 
 using namespace geode::prelude;
@@ -25,6 +27,13 @@ namespace {
 		{ Mode::Spider, "Spider" },
 		{ Mode::Swing,  "Swing"  },
 	};
+
+	char const* modeName(Mode m) {
+		for (auto const& e : MODES) {
+			if (e.mode == m) return e.name;
+		}
+		return "?";
+	}
 
 	bool isCube(PlayerObject* p) {
 		return !(p->m_isShip || p->m_isBall || p->m_isBird || p->m_isDart
@@ -55,23 +64,37 @@ namespace {
 		if (p->m_isRobot)  p->toggleRobotMode(false, false);
 		if (p->m_isSpider) p->toggleSpiderMode(false, false);
 		if (p->m_isSwing)  p->toggleSwingMode(false, false);
+
+		// If something is still stuck on, fall back to the game's own icon reset.
+		if (!isCube(p)) {
+			p->resetPlayerIcon();
+		}
 	}
 
-	void enterMode(PlayerObject* p, Mode m) {
-		if (!p || isActive(p, m)) return;
+	bool tryEnable(PlayerObject* p, Mode m, bool noEffects) {
+		switch (m) {
+			case Mode::Cube:   break; // already cube after leaving
+			case Mode::Ship:   p->toggleFlyMode(true, noEffects);    break;
+			case Mode::Ball:   p->toggleRollMode(true, noEffects);   break;
+			case Mode::UFO:    p->toggleBirdMode(true, noEffects);   break;
+			case Mode::Wave:   p->toggleDartMode(true, noEffects);   break;
+			case Mode::Robot:  p->toggleRobotMode(true, noEffects);  break;
+			case Mode::Spider: p->toggleSpiderMode(true, noEffects); break;
+			case Mode::Swing:  p->toggleSwingMode(true, noEffects);  break;
+		}
+		return isActive(p, m);
+	}
+
+	// Returns true if the player ended up in the requested mode.
+	bool enterMode(PlayerObject* p, Mode m) {
+		if (!p) return false;
+		if (isActive(p, m)) return true;
 
 		leaveCurrentMode(p);
 
-		switch (m) {
-			case Mode::Cube:   break; // already cube after leaving
-			case Mode::Ship:   p->toggleFlyMode(true, false);    break;
-			case Mode::Ball:   p->toggleRollMode(true, false);   break;
-			case Mode::UFO:    p->toggleBirdMode(true, false);   break;
-			case Mode::Wave:   p->toggleDartMode(true, false);   break;
-			case Mode::Robot:  p->toggleRobotMode(true, false);  break;
-			case Mode::Spider: p->toggleSpiderMode(true, false); break;
-			case Mode::Swing:  p->toggleSwingMode(true, false);  break;
-		}
+		if (tryEnable(p, m, false)) return true;
+		// Second attempt with effects skipped.
+		return tryEnable(p, m, true);
 	}
 
 	// ---------- Speed ----------
@@ -126,6 +149,30 @@ namespace {
 			return nullptr;
 		}
 		return pl;
+	}
+
+	// Sets the opacity of a node and everything inside it.
+	void setOpacityRecursive(CCNode* node, unsigned char opacity) {
+		if (!node) return;
+		if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(node)) {
+			rgba->setOpacity(opacity);
+		}
+		if (auto children = node->getChildren()) {
+			for (auto child : CCArrayExt<CCNode*>(children)) {
+				setOpacityRecursive(child, opacity);
+			}
+		}
+	}
+
+	// floating = true makes the 50% opacity gameplay version.
+	CCMenuItemSpriteExtra* makeModesButton(CCObject* target, SEL_MenuHandler callback, bool floating) {
+		auto spr = ButtonSprite::create(
+			"Modes", 60, true, "bigFont.fnt", "GJ_button_01.png", 28.f, 0.6f
+		);
+		if (floating) {
+			setOpacityRecursive(spr, 127);
+		}
+		return CCMenuItemSpriteExtra::create(spr, target, callback);
 	}
 }
 
@@ -203,7 +250,28 @@ protected:
 		if (!pl) return;
 
 		auto mode = static_cast<Mode>(static_cast<CCNode*>(sender)->getTag());
-		forEachPlayer(pl, [mode](PlayerObject* p) { enterMode(p, mode); });
+
+		bool allOk = true;
+		forEachPlayer(pl, [&](PlayerObject* p) {
+			if (!enterMode(p, mode)) allOk = false;
+		});
+
+		// Written to the Geode log so problems can be diagnosed.
+		auto p1 = pl->m_player1;
+		log::info(
+			"Swap to {}: ok={} | ship={} ball={} ufo={} wave={} robot={} spider={} swing={}",
+			modeName(mode), allOk,
+			p1->m_isShip, p1->m_isBall, p1->m_isBird, p1->m_isDart,
+			p1->m_isRobot, p1->m_isSpider, p1->m_isSwing
+		);
+
+		if (!allOk) {
+			Notification::create(
+				std::string("Couldn't switch to ") + modeName(mode),
+				NotificationIcon::Error
+			)->show();
+			return; // keep the menu open so another mode can be tried
+		}
 
 		this->onClose(nullptr);
 	}
@@ -243,6 +311,7 @@ public:
 	}
 };
 
+// Pause menu: the button is always here, full opacity.
 class $modify(ModesPauseLayer, PauseLayer) {
 	void customSetup() {
 		PauseLayer::customSetup();
@@ -253,12 +322,7 @@ class $modify(ModesPauseLayer, PauseLayer) {
 		menu->setID("gamemode-menu"_spr);
 		menu->setPosition({ 0.f, 0.f });
 
-		auto spr = ButtonSprite::create(
-			"Modes", 60, true, "bigFont.fnt", "GJ_button_01.png", 28.f, 0.6f
-		);
-		auto btn = CCMenuItemSpriteExtra::create(
-			spr, this, menu_selector(ModesPauseLayer::onOpenModes)
-		);
+		auto btn = makeModesButton(this, menu_selector(ModesPauseLayer::onOpenModes), false);
 		btn->setID("gamemode-button"_spr);
 		// Top-right corner. Tweak these numbers to move the button.
 		btn->setPosition({ winSize.width - 45.f, winSize.height - 25.f });
@@ -273,3 +337,44 @@ class $modify(ModesPauseLayer, PauseLayer) {
 		}
 	}
 };
+
+// Gameplay: a floating 50% opacity button (can be hidden in the mod settings).
+class $modify(GamemodeUILayer, UILayer) {
+	bool init(GJBaseGameLayer* gameLayer) {
+		if (!UILayer::init(gameLayer)) return false;
+
+		// Only in real levels (not the editor).
+		if (!typeinfo_cast<PlayLayer*>(gameLayer)) return true;
+		if (!Mod::get()->getSettingValue<bool>("show-in-gameplay")) return true;
+
+		auto winSize = CCDirector::get()->getWinSize();
+
+		auto menu = CCMenu::create();
+		menu->setID("gamemode-hover-menu"_spr);
+		menu->setPosition({ 0.f, 0.f });
+
+		auto btn = makeModesButton(this, menu_selector(GamemodeUILayer::onOpenModes), true);
+		btn->setID("gamemode-hover-button"_spr);
+		// Top-left corner. Tweak these numbers to move the button.
+		btn->setPosition({ 50.f, winSize.height - 40.f });
+
+		menu->addChild(btn);
+		this->addChild(menu, 100);
+
+		return true;
+	}
+
+	void onOpenModes(CCObject*) {
+		// Pause first so the level doesn't keep running behind the menu.
+		if (auto pl = PlayLayer::get()) {
+			pl->pauseGame(false);
+		}
+		if (auto popup = ModePopup::create()) {
+			popup->show();
+		}
+	}
+};
+EOF
+cat > /mnt/user-data/outputs/pause-gamemode-switcher/mod.json << 'EOF'
+{
+	
